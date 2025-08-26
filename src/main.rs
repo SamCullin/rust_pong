@@ -1,7 +1,7 @@
-use std::cmp::min;
-
 use bevy::{
-    color::Color, math::bounding::{Aabb2d, BoundingCircle, BoundingVolume, IntersectsVolume}, prelude::*
+    color::Color,
+    math::bounding::{Aabb2d, BoundingCircle, BoundingVolume, IntersectsVolume},
+    prelude::*,
 };
 
 const PADDLE_WIDTH: f32 = 100.0;
@@ -18,8 +18,20 @@ const PADDLE_OFFSET: f32 = 10.0;
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
+        .insert_resource(P1Score(0))
+        .insert_resource(P2Score(0))
         .add_systems(Startup, setup)
-        .add_systems(FixedUpdate, (velocity_system,user_paddle_system, ai_paddle_system, collision_system).chain())
+        .add_systems(
+            FixedUpdate,
+            (
+                velocity_system,
+                user_paddle_system,
+                ai_paddle_system,
+                collision_system,
+            )
+                .chain(),
+        )
+        .add_systems(Update, update_scoreboard)
         .run();
 
     println!("Hello, world!");
@@ -28,10 +40,15 @@ fn main() {
 #[derive(Component, Default)]
 struct Collider;
 
+#[derive(Component, Default)]
+struct Paddle;
+
 #[derive(Component)]
+#[require(Paddle)]
 struct Player1Paddle;
 
 #[derive(Component)]
+#[require(Paddle)]
 struct Player2Paddle;
 
 #[derive(Component)]
@@ -40,14 +57,18 @@ struct Ball;
 #[derive(Component, Deref, DerefMut)]
 struct Velocity(Vec2);
 
-
 #[derive(Component)]
 #[require(Collider)]
 struct Wall;
 
+#[derive(Resource, Deref, DerefMut)]
+struct P1Score(usize);
 
+#[derive(Resource, Deref, DerefMut)]
+struct P2Score(usize);
 
-
+#[derive(Component)]
+struct ScoreboardUi;
 
 fn setup(
     mut commands: Commands,
@@ -64,12 +85,12 @@ fn setup(
     println!("height: {}", height);
     println!("half_height: {}", half_height);
 
-
     // User paddle with Score component
     commands.spawn((
         Sprite::from_color(Color::srgb(1.0, 0.0, 0.0), Vec2::ONE),
         Transform {
-            translation: Vec2::new(0.0, -ARENA_HEIGHT + PADDLE_HEIGHT/2.0 + PADDLE_OFFSET).extend(0.0),
+            translation: Vec2::new(0.0, -ARENA_HEIGHT + PADDLE_HEIGHT / 2.0 + PADDLE_OFFSET)
+                .extend(0.0),
             scale: Vec2::new(PADDLE_WIDTH, PADDLE_HEIGHT).extend(1.0),
             ..default()
         },
@@ -81,7 +102,8 @@ fn setup(
     commands.spawn((
         Sprite::from_color(Color::srgb(0.0, 1.0, 0.0), Vec2::ONE),
         Transform {
-            translation: Vec2::new(0.0, ARENA_HEIGHT - PADDLE_HEIGHT/2.0 - PADDLE_OFFSET).extend(0.0),
+            translation: Vec2::new(0.0, ARENA_HEIGHT - PADDLE_HEIGHT / 2.0 - PADDLE_OFFSET)
+                .extend(0.0),
             scale: Vec2::new(PADDLE_WIDTH, PADDLE_HEIGHT).extend(1.0),
             ..default()
         },
@@ -104,9 +126,9 @@ fn setup(
         Sprite::from_color(Color::srgb(1.0, 1.0, 1.0), Vec2::ONE),
         Transform {
             translation: Vec2::new(0.0, ARENA_HEIGHT).extend(0.0),
-            scale: Vec2::new(ARENA_WIDTH*2.0, WALL_THICKNESS).extend(1.0),
+            scale: Vec2::new(ARENA_WIDTH * 2.0, WALL_THICKNESS).extend(1.0),
             ..default()
-        }
+        },
     ));
 
     // Bottom wall
@@ -115,9 +137,9 @@ fn setup(
         Sprite::from_color(Color::srgb(1.0, 1.0, 1.0), Vec2::ONE),
         Transform {
             translation: Vec2::new(0.0, -ARENA_HEIGHT).extend(0.0),
-            scale: Vec2::new(ARENA_WIDTH*2.0, WALL_THICKNESS).extend(1.0),
+            scale: Vec2::new(ARENA_WIDTH * 2.0, WALL_THICKNESS).extend(1.0),
             ..default()
-        }
+        },
     ));
 
     // Left wall
@@ -126,9 +148,9 @@ fn setup(
         Sprite::from_color(Color::srgb(1.0, 1.0, 1.0), Vec2::ONE),
         Transform {
             translation: Vec2::new(-ARENA_WIDTH, 0.0).extend(0.0),
-            scale: Vec2::new(WALL_THICKNESS, ARENA_HEIGHT*2.0).extend(1.0),
+            scale: Vec2::new(WALL_THICKNESS, ARENA_HEIGHT * 2.0).extend(1.0),
             ..default()
-        }
+        },
     ));
 
     // Right wall
@@ -137,11 +159,35 @@ fn setup(
         Sprite::from_color(Color::srgb(1.0, 1.0, 1.0), Vec2::ONE),
         Transform {
             translation: Vec2::new(ARENA_WIDTH, 0.0).extend(0.0),
-            scale: Vec2::new(WALL_THICKNESS, ARENA_HEIGHT*2.0).extend(1.0),
+            scale: Vec2::new(WALL_THICKNESS, ARENA_HEIGHT * 2.0).extend(1.0),
             ..default()
-        }
+        },
     ));
 
+    // Scoreboard
+    commands.spawn((
+        Text::new("Score: "),
+        TextFont {
+            font_size: 20.0,
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 1.0, 1.0)),
+        ScoreboardUi,
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(10.0),
+            left: Val::Px(10.0),
+            ..default()
+        },
+        children![(
+            TextSpan::default(),
+            TextFont {
+                font_size: 20.0,
+                ..default()
+            },
+            TextColor(Color::srgb(1.0, 1.0, 1.0)),
+        )],
+    ));
 }
 
 fn user_paddle_system(
@@ -150,7 +196,8 @@ fn user_paddle_system(
     input: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Fixed>>,
 ) {
-    let Ok(window) = window.single() else {
+    let Ok(_) = window.single() else {
+        // Would use to make dynamic board size
         return;
     };
 
@@ -163,13 +210,15 @@ fn user_paddle_system(
     if input.pressed(KeyCode::ArrowLeft) {
         x_change -= fspeed;
     }
-    
+
     if input.pressed(KeyCode::ArrowRight) {
         x_change += fspeed;
     }
 
-    transform.translation.x = (x_change).clamp(-ARENA_WIDTH + PADDLE_WIDTH/2.0, ARENA_WIDTH - PADDLE_WIDTH/2.0);
-
+    transform.translation.x = (x_change).clamp(
+        -ARENA_WIDTH + PADDLE_WIDTH / 2.0,
+        ARENA_WIDTH - PADDLE_WIDTH / 2.0,
+    );
 }
 
 fn ai_paddle_system(
@@ -181,7 +230,6 @@ fn ai_paddle_system(
 
     let mut paddle_transform = paddle.into_inner();
 
-
     let fspeed = PADDLE_SPEED * time.delta_secs();
     let ball_x = ball_transform.translation.x;
     let paddle_x = paddle_transform.translation.x;
@@ -189,19 +237,18 @@ fn ai_paddle_system(
     let mut x_change = paddle_transform.translation.x;
     if ball_x > paddle_x {
         x_change += fspeed.min(ball_x - paddle_x);
-    } 
+    }
     if ball_x < paddle_x {
         x_change -= fspeed.min(paddle_x - ball_x);
     }
 
-    paddle_transform.translation.x = (x_change).clamp(-ARENA_WIDTH + PADDLE_WIDTH/2.0, ARENA_WIDTH - PADDLE_WIDTH/2.0);
-
+    paddle_transform.translation.x = (x_change).clamp(
+        -ARENA_WIDTH + PADDLE_WIDTH / 2.0,
+        ARENA_WIDTH - PADDLE_WIDTH / 2.0,
+    );
 }
 
-fn velocity_system(
-    mut moving_objects: Query<(&Velocity, &mut Transform)>,
-    time: Res<Time<Fixed>>,
-) {
+fn velocity_system(mut moving_objects: Query<(&Velocity, &mut Transform)>, time: Res<Time<Fixed>>) {
     for (velocity, mut transform) in moving_objects.iter_mut() {
         let new_pos = transform.translation.truncate() + velocity.0 * time.delta_secs();
         transform.translation.x = new_pos.x;
@@ -209,15 +256,34 @@ fn velocity_system(
     }
 }
 
+// Returns the angle of the ball's velocity after bouncing off the paddle
+fn bounce_angle(ball_point: Vec2, paddle_point: Vec2, paddle_width: f32) -> f32 {
+    let relative_x = ball_point.x - paddle_point.x + paddle_width / 2.0;
+    let lerped = (relative_x / paddle_width).clamp(0.0, 1.0);
+    let start = -100.0;
+    let end = 100.0;
+    let angle = start.lerp(end, lerped);
+    angle
+}
 
 fn collision_system(
     ball_query: Single<(&mut Velocity, &Transform), With<Ball>>,
-    collider_query: Query<&Transform, With<Collider>>
+    collider_query: Query<
+        (
+            &Transform,
+            Option<&Paddle>,
+            Option<&Player1Paddle>,
+            Option<&Player2Paddle>,
+            Option<&Wall>,
+        ),
+        With<Collider>,
+    >,
+    mut score: ResMut<P1Score>,
+    mut score2: ResMut<P2Score>,
 ) {
-
     let (mut ball_velocity, ball_transform) = ball_query.into_inner();
 
-    for collider_transform in &collider_query {
+    for (collider_transform, paddle, player1, player2, wall) in &collider_query {
         let collision = ball_collision(
             BoundingCircle::new(ball_transform.translation.truncate(), BALL_RADIUS),
             Aabb2d::new(
@@ -227,6 +293,22 @@ fn collision_system(
         );
 
         if let Some(collision) = collision {
+            match (collision, player1, player2, wall) {
+                (Collision::Top, Some(_), None, None) => {
+                    **score = (*score).saturating_add(1);
+                }
+                (Collision::Bottom, None, Some(_), None) => {
+                    **score2 = (*score2).saturating_add(1);
+                }
+                (Collision::Top, None, None, Some(_)) => {
+                    **score = (*score).saturating_sub(1);
+                }
+                (Collision::Bottom, None, None, Some(_)) => {
+                    **score2 = (*score2).saturating_sub(1);
+                }
+                _ => {}
+            }
+
             // Reflect the ball's velocity when it collides
             let mut reflect_x = false;
             let mut reflect_y = false;
@@ -240,20 +322,39 @@ fn collision_system(
                 Collision::Bottom => reflect_y = ball_velocity.y > 0.0,
             }
 
-            // Reflect velocity on the x-axis if we hit something on the x-axis
-            if reflect_x {
-                ball_velocity.x = -ball_velocity.x;
-            }
+            if let Some(_) = paddle {
+                // Collision with paddle reflections depends on point of contact
 
-            // Reflect velocity on the y-axis if we hit something on the y-axis
-            if reflect_y {
-                ball_velocity.y = -ball_velocity.y;
+                if reflect_y {
+                    ball_velocity.y = -ball_velocity.y;
+                }
+
+                let angle = bounce_angle(
+                    ball_transform.translation.truncate(),
+                    collider_transform.translation.truncate(),
+                    collider_transform.scale.x,
+                );
+
+                let new_angle = (ball_velocity.x + angle).clamp(-400.0, 400.0);
+
+                ball_velocity.x = new_angle;
+
+                println!("ball_velocity.x: {}", ball_velocity.x);
+            } else {
+                // Standard collision with wall
+                // Reflect velocity on the x-axis if we hit something on the x-axis
+                if reflect_x {
+                    ball_velocity.x = -ball_velocity.x;
+                }
+
+                // Reflect velocity on the y-axis if we hit something on the y-axis
+                if reflect_y {
+                    ball_velocity.y = -ball_velocity.y;
+                }
             }
         }
     }
-
 }
-
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
 enum Collision {
@@ -263,8 +364,6 @@ enum Collision {
     Bottom,
 }
 
-// Returns `Some` if `ball` collides with `bounding_box`.
-// The returned `Collision` is the side of `bounding_box` that `ball` hit.
 fn ball_collision(ball: BoundingCircle, bounding_box: Aabb2d) -> Option<Collision> {
     if !ball.intersects(&bounding_box) {
         return None;
@@ -285,4 +384,14 @@ fn ball_collision(ball: BoundingCircle, bounding_box: Aabb2d) -> Option<Collisio
     };
 
     Some(side)
+}
+
+fn update_scoreboard(
+    score: Res<P1Score>,
+    score2: Res<P2Score>,
+    score_root: Single<Entity, (With<ScoreboardUi>, With<Text>)>,
+    mut writer: TextUiWriter,
+) {
+    let score_test = format!("Player 1: {} Player 2: {}", **score, **score2);
+    *writer.text(*score_root, 1) = score_test;
 }
