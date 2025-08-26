@@ -1,8 +1,8 @@
 ## Rust Pong (Bevy)
 
-[![Screenshot of the game](assests/image.png)](https://<your-github-username>.github.io/rust_pong/)
+[![Screenshot of the game](assests/image.png)](https://samcullin.github.io/rust_pong/)
 
-- **Play in browser**: once GitHub Pages is enabled, open: `https://<your-github-username>.github.io/rust_pong/`
+- **Play in browser**: `https://samcullin.github.io/rust_pong/`
 - **Controls**: Arrow Left/Right to move the bottom paddle
 
 ### Run locally (WebAssembly)
@@ -30,7 +30,7 @@ Steps:
 - Ensure Pages is enabled in the repo settings:
   - Settings → Pages → Build and deployment → Source: GitHub Actions
 - Push to `main` (or run the workflow manually). The workflow will publish to Pages.
-- After deployment, update the link at the top of this README with your GitHub username.
+- After deployment, verify the link at the top of this README.
 
 Notes:
 - `Trunk.toml` sets `public_url = "/rust_pong/"` so asset paths work under the repo path on Pages.
